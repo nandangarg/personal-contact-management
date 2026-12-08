@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { UserButton } from "@clerk/nextjs";
 import {
+  Cake,
+  CalendarPlus,
   Check,
   FolderOpen,
   PanelLeftClose,
@@ -378,10 +380,26 @@ export function Sidebar({
       </div>
 
       {/* Extensible workspace tools footer */}
-      <div className="border-t border-[var(--border-subtle)] p-2.5">
+      <div className="space-y-0.5 border-t border-[var(--border-subtle)] p-2.5">
         <div className="mb-1 px-2 text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
           Tools
         </div>
+        <Link
+          href="/occasions"
+          prefetch={false}
+          className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-hover)]"
+        >
+          <Cake className="h-4 w-4 text-[var(--text-secondary)]" />
+          <span>Birthdays &amp; Anniversaries</span>
+        </Link>
+        <Link
+          href="/import/calendar"
+          prefetch={false}
+          className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-hover)]"
+        >
+          <CalendarPlus className="h-4 w-4 text-[var(--text-secondary)]" />
+          <span>Import Google Calendar</span>
+        </Link>
         <Link
           href="/import"
           prefetch={false}

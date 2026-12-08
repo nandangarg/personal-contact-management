@@ -1,5 +1,7 @@
 # Local personal contact data & credentials
 data/*.csv
+data/*.zip
+data/*.ics
 data/*.db
 data/*.db-*
 *.csv

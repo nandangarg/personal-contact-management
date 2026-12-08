@@ -625,6 +625,272 @@ export async function updateGroup(
   };
 }
 
+export interface OccasionMatchSaveItem {
+  contactId?: number | null;
+  createContactName?: string | null;
+  occasionType: "Birthday" | "Anniversary" | "Other";
+  label?: string | null;
+  date: string; // YYYY-MM-DD or --MM-DD
+  hint?: string | null;
+  overwriteBirthday?: boolean;
+}
+
+export interface OccasionRecord {
+  id: string;
+  contactId: number;
+  displayName: string;
+  occasionType: string;
+  date: string;
+  monthDay: string;
+  birthOrEventYear: number | null;
+  primaryPhone: string | null;
+  primaryEmail: string | null;
+  groupNames: string[];
+}
+
+function parseMonthDayAndYear(raw: string): { monthDay: string; year: number | null } | null {
+  const full = raw.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (full) {
+    return { monthDay: `${full[2]}-${full[3]}`, year: Number(full[1]) };
+  }
+  const noYear = raw.trim().match(/^--(\d{2})-(\d{2})$/);
+  if (noYear) {
+    return { monthDay: `${noYear[1]}-${noYear[2]}`, year: null };
+  }
+  return null;
+}
+
+export async function listOccasions(userId: string): Promise<OccasionRecord[]> {
+  const db = await getDb();
+  const [contactsRes, eventsRes, phonesRes, emailsRes, groupsRes] = await Promise.all([
+    db.execute({
+      sql: `SELECT id, display_name, birthday
+            FROM contacts
+            WHERE owner_id = ? AND is_deleted = 0`,
+      args: [userId],
+    }),
+    db.execute({
+      sql: `SELECT ce.id, ce.contact_id, ce.label, ce.value
+            FROM contact_events ce
+            JOIN contacts c ON c.id = ce.contact_id
+            WHERE c.owner_id = ? AND c.is_deleted = 0
+            ORDER BY ce.position ASC, ce.id ASC`,
+      args: [userId],
+    }),
+    db.execute({
+      sql: `SELECT cp.contact_id, cp.value
+            FROM contact_phones cp
+            JOIN contacts c ON c.id = cp.contact_id
+            WHERE c.owner_id = ? AND c.is_deleted = 0
+            ORDER BY cp.position ASC, cp.id ASC`,
+      args: [userId],
+    }),
+    db.execute({
+      sql: `SELECT ce.contact_id, ce.value
+            FROM contact_emails ce
+            JOIN contacts c ON c.id = ce.contact_id
+            WHERE c.owner_id = ? AND c.is_deleted = 0
+            ORDER BY ce.position ASC, ce.id ASC`,
+      args: [userId],
+    }),
+    db.execute({
+      sql: `SELECT cgm.contact_id, g.name
+            FROM contact_group_memberships cgm
+            JOIN groups g ON g.id = cgm.group_id
+            WHERE g.owner_id = ? AND g.group_type = 'USER_CONTACT_GROUP'`,
+      args: [userId],
+    }),
+  ]);
+
+  const phoneMap = new Map<number, string>();
+  for (const r of phonesRes.rows) {
+    const cid = Number(r.contact_id);
+    if (!phoneMap.has(cid)) phoneMap.set(cid, String(r.value));
+  }
+  const emailMap = new Map<number, string>();
+  for (const r of emailsRes.rows) {
+    const cid = Number(r.contact_id);
+    if (!emailMap.has(cid)) emailMap.set(cid, String(r.value));
+  }
+  const groupMap = new Map<number, string[]>();
+  for (const r of groupsRes.rows) {
+    const cid = Number(r.contact_id);
+    const list = groupMap.get(cid);
+    const name = String(r.name);
+    if (list) list.push(name);
+    else groupMap.set(cid, [name]);
+  }
+
+  const contactById = new Map<number, string>();
+  const occasions: OccasionRecord[] = [];
+
+  for (const c of contactsRes.rows) {
+    const cid = Number(c.id);
+    const displayName = toStr(c.display_name) || "Unnamed Contact";
+    contactById.set(cid, displayName);
+
+    const bday = toStr(c.birthday);
+    if (bday) {
+      const parsed = parseMonthDayAndYear(bday);
+      if (parsed) {
+        occasions.push({
+          id: `bday-${cid}`,
+          contactId: cid,
+          displayName,
+          occasionType: "Birthday",
+          date: bday,
+          monthDay: parsed.monthDay,
+          birthOrEventYear: parsed.year,
+          primaryPhone: phoneMap.get(cid) ?? null,
+          primaryEmail: emailMap.get(cid) ?? null,
+          groupNames: groupMap.get(cid) ?? [],
+        });
+      }
+    }
+  }
+
+  for (const ev of eventsRes.rows) {
+    const cid = Number(ev.contact_id);
+    const displayName = contactById.get(cid);
+    if (!displayName) continue;
+    const val = String(ev.value);
+    const parsed = parseMonthDayAndYear(val);
+    if (!parsed) continue;
+    occasions.push({
+      id: `evt-${Number(ev.id)}`,
+      contactId: cid,
+      displayName,
+      occasionType: toStr(ev.label) || "Event",
+      date: val,
+      monthDay: parsed.monthDay,
+      birthOrEventYear: parsed.year,
+      primaryPhone: phoneMap.get(cid) ?? null,
+      primaryEmail: emailMap.get(cid) ?? null,
+      groupNames: groupMap.get(cid) ?? [],
+    });
+  }
+
+  return occasions;
+}
+
+export async function saveOccasionMatches(
+  userId: string,
+  items: OccasionMatchSaveItem[]
+): Promise<{
+  updatedBirthdays: number;
+  addedEvents: number;
+  createdContacts: number;
+  skipped: number;
+}> {
+  const db = await getDb();
+  let updatedBirthdays = 0;
+  let addedEvents = 0;
+  let createdContacts = 0;
+  let skipped = 0;
+
+  // Verify ownership for existing contactIds
+  const requestedIds = [
+    ...new Set(
+      items
+        .map((i) => i.contactId)
+        .filter((id): id is number => typeof id === "number" && id > 0)
+    ),
+  ];
+
+  const existingContacts = new Map<number, string | null>();
+  if (requestedIds.length > 0) {
+    const placeholders = requestedIds.map(() => "?").join(", ");
+    const res = await db.execute({
+      sql: `SELECT id, birthday FROM contacts WHERE owner_id = ? AND is_deleted = 0 AND id IN (${placeholders})`,
+      args: [userId, ...requestedIds],
+    });
+    for (const r of res.rows) {
+      existingContacts.set(Number(r.id), toStr(r.birthday));
+    }
+  }
+
+  // Load existing events for deduplication
+  const existingEventsSet = new Set<string>();
+  if (requestedIds.length > 0) {
+    const placeholders = requestedIds.map(() => "?").join(", ");
+    const evRes = await db.execute({
+      sql: `SELECT contact_id, COALESCE(label, '') AS label, value
+            FROM contact_events
+            WHERE contact_id IN (${placeholders})`,
+      args: requestedIds,
+    });
+    for (const r of evRes.rows) {
+      existingEventsSet.add(`${Number(r.contact_id)}|${String(r.label)}|${String(r.value)}`);
+    }
+  }
+
+  const stmts: InStatement[] = [];
+
+  for (const item of items) {
+    let targetContactId = item.contactId ?? null;
+
+    if (!targetContactId && item.createContactName?.trim()) {
+      const created = await createContact(userId, {
+        firstName: item.createContactName.trim(),
+        birthday: item.occasionType === "Birthday" ? item.date : null,
+        notes: item.hint ? `From calendar import: ${item.hint}` : null,
+        events:
+          item.occasionType !== "Birthday"
+            ? [{ label: item.label?.trim() || item.occasionType, value: item.date }]
+            : [],
+      });
+      createdContacts++;
+      if (item.occasionType === "Birthday") updatedBirthdays++;
+      else addedEvents++;
+      targetContactId = created.id;
+      continue;
+    }
+
+    if (!targetContactId || !existingContacts.has(targetContactId)) {
+      skipped++;
+      continue;
+    }
+
+    if (item.occasionType === "Birthday") {
+      const currentBday = existingContacts.get(targetContactId);
+      if (!currentBday || item.overwriteBirthday) {
+        stmts.push({
+          sql: `UPDATE contacts
+                SET birthday = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                WHERE id = ? AND owner_id = ?`,
+          args: [item.date, targetContactId, userId],
+        });
+        existingContacts.set(targetContactId, item.date);
+        updatedBirthdays++;
+      } else if (currentBday === item.date) {
+        skipped++;
+      } else {
+        skipped++;
+      }
+    } else {
+      const evLabel = item.label?.trim() || item.occasionType;
+      const key = `${targetContactId}|${evLabel}|${item.date}`;
+      if (existingEventsSet.has(key)) {
+        skipped++;
+      } else {
+        existingEventsSet.add(key);
+        stmts.push({
+          sql: `INSERT INTO contact_events (contact_id, label, value, position)
+                VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM contact_events WHERE contact_id = ?))`,
+          args: [targetContactId, evLabel, item.date, targetContactId],
+        });
+        addedEvents++;
+      }
+    }
+  }
+
+  for (let i = 0; i < stmts.length; i += 200) {
+    await db.batch(stmts.slice(i, i + 200), "write");
+  }
+
+  return { updatedBirthdays, addedEvents, createdContacts, skipped };
+}
+
 export async function deleteGroup(userId: string, groupId: number): Promise<boolean> {
   const db = await getDb();
   const res = await db.batch(

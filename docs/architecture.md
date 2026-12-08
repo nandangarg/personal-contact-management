@@ -22,9 +22,13 @@ The project separates local data/ETL tooling from the deployable web workspace w
 ## UI & Search Architecture
 
 - **Extensible 3-Pane Workspace (`ContactsWorkspace`):**
-  1. **Left Sidebar (`Sidebar.tsx`):** Views (`All contacts`, `Starred`, `No custom label`), custom and system labels with inline creation/renaming/deletion, and an extensible `Tools` footer (`Import Google CSV`, ready for future sync/classification modules).
+  1. **Left Sidebar (`Sidebar.tsx`):** Views (`All contacts`, `Starred`, `No custom label`), custom and system labels with inline creation/renaming/deletion, and an extensible `Tools` footer (`Birthdays & Anniversaries`, `Import Google Calendar`, `Import Google CSV`).
   2. **Middle Contact List (`ContactListPane.tsx`):** Virtualized list (`58px` fixed rows) with instant client-side search across names, all phone numbers, all emails, organizations, and labels. Supports `/` to focus search and arrow keys to navigate.
   3. **Right Detail & Editor (`ContactDetailPane.tsx`):** Contact view with one-click copy, inline label assignment and creation, inline auto-savable notes, and inline full-record editing/creation without modal friction.
+- **Dedicated Import & Occasion Routes:**
+  - `/import`: Full-page Google Contacts CSV importer with client-side preview and chunked progress updates (`150` contacts/batch).
+  - `/import/calendar`: Full-page Google Calendar `.ical.zip` / `.ics` importer that extracts birthdays, marriage anniversaries, and yearly occasions, fuzzy-matches them against contacts for review, and saves them to `contacts.birthday` and `contact_events`.
+  - `/occasions`: Upcoming Birthdays & Anniversaries view sorted by days until next occurrence (`Next 30 days`, `All`, `By month`) with one-click wish copy and phone/email links.
 
 ## Future Extensions
 
