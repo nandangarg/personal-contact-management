@@ -1,0 +1,14 @@
+# Local personal contact data & credentials
+data/*.csv
+data/*.db
+data/*.db-*
+*.csv
+*.db
+*.db-*
+credentials.json
+token.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
