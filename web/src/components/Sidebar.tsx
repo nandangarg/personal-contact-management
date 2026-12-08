@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { UserButton } from "@clerk/nextjs";
 import {
@@ -34,7 +35,6 @@ interface SidebarProps {
   onCreateGroup: (name: string) => Promise<void>;
   onRenameGroup: (groupId: number, name: string) => Promise<void>;
   onDeleteGroup: (groupId: number) => Promise<void>;
-  onOpenImport: () => void;
   onCollapse: () => void;
 }
 
@@ -48,7 +48,6 @@ export function Sidebar({
   onCreateGroup,
   onRenameGroup,
   onDeleteGroup,
-  onOpenImport,
   onCollapse,
 }: SidebarProps) {
   const [creatingLabel, setCreatingLabel] = useState(false);
@@ -383,14 +382,14 @@ export function Sidebar({
         <div className="mb-1 px-2 text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
           Tools
         </div>
-        <button
-          type="button"
-          onClick={onOpenImport}
+        <Link
+          href="/import"
+          prefetch={false}
           className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-hover)]"
         >
           <Upload className="h-4 w-4 text-[var(--text-secondary)]" />
           <span>Import Google CSV</span>
-        </button>
+        </Link>
       </div>
     </aside>
   );

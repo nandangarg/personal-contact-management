@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpDown,
@@ -32,7 +33,6 @@ interface ContactListPaneProps {
   onSortChange: (order: SortOrder) => void;
   onSelectContact: (id: number) => void;
   onCreateNew: () => void;
-  onOpenImport: () => void;
   onExpandSidebar: () => void;
   onClearFilters: () => void;
 }
@@ -50,7 +50,6 @@ export function ContactListPane({
   onSortChange,
   onSelectContact,
   onCreateNew,
-  onOpenImport,
   onExpandSidebar,
   onClearFilters,
 }: ContactListPaneProps) {
@@ -240,14 +239,14 @@ export function ContactListPane({
                   Import a Google Contacts CSV export or add your first contact to get started.
                 </p>
                 <div className="mt-4 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onOpenImport}
+                  <Link
+                    href="/import"
+                    prefetch={false}
                     className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     <span>Import CSV</span>
-                  </button>
+                  </Link>
                   <button
                     type="button"
                     onClick={onCreateNew}

@@ -9,7 +9,6 @@ import type {
 } from "@/lib/types";
 import { ContactDetailPane } from "./ContactDetailPane";
 import { ContactListPane, type SortOrder } from "./ContactListPane";
-import { CsvImportPanel } from "./CsvImportPanel";
 import { Sidebar, type SidebarFilter } from "./Sidebar";
 import { buildSearchText, formatLabelName } from "./ui-helpers";
 
@@ -41,7 +40,6 @@ export function ContactsWorkspace({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<"list" | "detail">("list");
-  const [importOpen, setImportOpen] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const groupsById = useMemo(
@@ -125,17 +123,6 @@ export function ContactsWorkspace({
     const g = groupsById.get(filter.groupId);
     return g ? formatLabelName(g.name) : "Label";
   }, [filter, groupsById]);
-
-  const refreshWorkspace = useCallback(async () => {
-    const res = await fetch("/api/contacts", { cache: "no-store" });
-    if (!res.ok) return;
-    const data = (await res.json()) as {
-      contacts: ContactListItem[];
-      groups: GroupItem[];
-    };
-    setContacts(data.contacts);
-    setGroups(data.groups);
-  }, []);
 
   const loadDetail = useCallback(async (contactId: number) => {
     setLoadingDetail(true);
@@ -350,13 +337,6 @@ export function ContactsWorkspace({
         </div>
       )}
 
-      {importOpen && (
-        <CsvImportPanel
-          onClose={() => setImportOpen(false)}
-          onImported={refreshWorkspace}
-        />
-      )}
-
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Desktop sidebar */}
         {!sidebarCollapsed && (
@@ -374,7 +354,6 @@ export function ContactsWorkspace({
               onCreateGroup={handleCreateGroup}
               onRenameGroup={handleRenameGroup}
               onDeleteGroup={handleDeleteGroup}
-              onOpenImport={() => setImportOpen((o) => !o)}
               onCollapse={() => setSidebarCollapsed(true)}
             />
           </div>
@@ -402,10 +381,6 @@ export function ContactsWorkspace({
                 onCreateGroup={handleCreateGroup}
                 onRenameGroup={handleRenameGroup}
                 onDeleteGroup={handleDeleteGroup}
-                onOpenImport={() => {
-                  setImportOpen(true);
-                  setMobileSidebarOpen(false);
-                }}
                 onCollapse={() => setMobileSidebarOpen(false)}
               />
             </div>
@@ -438,7 +413,6 @@ export function ContactsWorkspace({
               setMode("create");
               setMobilePane("detail");
             }}
-            onOpenImport={() => setImportOpen(true)}
             onExpandSidebar={() => {
               if (window.innerWidth < 768) {
                 setMobileSidebarOpen(true);
